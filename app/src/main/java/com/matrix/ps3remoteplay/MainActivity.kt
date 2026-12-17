@@ -237,7 +237,7 @@ class MainActivity : Activity() {
             status.text = "عنوان IP غير صحيح. مثال: 192.168.1.20"
             return
         }
-        status.text = "جارٍ البحث عن PS3 عبر بروتوكول الاكتشاف UDP 1119..."
+        status.text = "جارٍ البحث عن PS3 عبر UDP SRCH/RESP على المنفذ 9293..."
         worker.execute {
             var detail = "لم يتم العثور على رد اكتشاف PS3."
             var found = false
@@ -265,7 +265,7 @@ class MainActivity : Activity() {
                     DatagramSocket().use { socket ->
                         socket.broadcast = true
                         socket.soTimeout = 1200
-                        socket.send(DatagramPacket(srch, srch.size, destination, 1119))
+                        socket.send(DatagramPacket(srch, srch.size, destination, 9293))
                         val deadline = System.currentTimeMillis() + 1200
                         while (!found && System.currentTimeMillis() < deadline) {
                             val buffer = ByteArray(256)
@@ -290,7 +290,7 @@ class MainActivity : Activity() {
                         detail = "لم يرد PS3 على UDP ولا TCP 9293. تحقق من IP ومن نفس Wi-Fi وأوقف عزل الأجهزة."
                     }
                 } else if (!found) {
-                    detail = "لم يصل رد اكتشاف PS3 على UDP 1119. تحقق من نفس Wi-Fi ومن إعدادات عزل الأجهزة بالراوتر."
+                    detail = "لم يصل رد UDP SRCH/RESP على 9293. تحقق من نفس Wi-Fi ومن إعدادات عزل الأجهزة بالراوتر."
                 }
             } catch (e: Exception) {
                 detail = "تعذّر البحث: ${e.javaClass.simpleName}: ${e.message ?: "خطأ شبكة"}"
