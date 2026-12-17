@@ -14,6 +14,10 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import java.net.InetAddress
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetSocketAddress
+import java.net.SocketTimeoutException
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
@@ -73,6 +77,16 @@ class MainActivity : Activity() {
             setOnClickListener { checkNetwork() }
         }
         networkCard.addView(check, matchWrap())
+        val discover = Button(this).apply {
+            text = "اكتشاف PS3 تلقائياً على الشبكة"
+            setOnClickListener { discoverPs3(null) }
+        }
+        networkCard.addView(discover, matchWrap())
+        val discoverIp = Button(this).apply {
+            text = "اكتشاف PS3 بعنوان IP المدخل"
+            setOnClickListener { discoverPs3(ipInput.text.toString().trim()) }
+        }
+        networkCard.addView(discoverIp, matchWrap())
         networkValue = text("الشبكة: لم يتم الفحص", 13f, muted)
         networkCard.addView(networkValue)
         status = text("الحالة: بانتظار عنوان IP", 13f, Color.rgb(255, 194, 90), true)
@@ -160,6 +174,57 @@ class MainActivity : Activity() {
         page.addView(text("مهم: نجاح فحص الشبكة لا يعني أن شاشة PS3 بدأت بالبث. يلزم إكمال تسجيل الجهاز وبروتوكول PREMO وفك تشفير الفيديو؛ لن نعرض FPS أو دقة وهمية.", 12f, Color.rgb(255, 194, 90)))
 
         setContentView(scroll)
+    }
+
+    private fun discoverPs3(targetIp: String?) {
+        if (targetIp != null && parseIpv4(targetIp) == null) {
+            status.text = "اكتب عنوان IPv4 صحيحاً أولاً."
+            return
+        }
+        status.text = "جارٍ البحث عن PS3 عبر PREMO..."
+        worker.execute {
+            var found = false
+            var detail = "لم يصل رد من PS3 خلال مهلة البحث."
+            val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            val lock = wifi.createMulticastLock("matrix-premo-discovery")
+            try {
+                lock.setReferenceCounted(false)
+                lock.acquire()
+                DatagramSocket(null).use { socket ->
+                    socket.broadcast = true
+                    socket.soTimeout = 1800
+                    socket.bind(InetSocketAddress(0))
+                    val search = byteArrayOf(0x53, 0x52, 0x43, 0x48)
+                    val destination = if (targetIp == null) InetAddress.getByName("255.255.255.255") else InetAddress.getByName(targetIp)
+                    socket.send(DatagramPacket(search, search.size, destination, 9293))
+                    val buffer = ByteArray(512)
+                    val response = DatagramPacket(buffer, buffer.size)
+                    try {
+                        socket.receive(response)
+                        if (response.length >= 156 && buffer[0] == 0x52.toByte() &&
+                            buffer[1] == 0x45.toByte() && buffer[2] == 0x53.toByte() && buffer[3] == 0x50.toByte()) {
+                            val mac = (10..15).joinToString(":") { "%02X".format(buffer[it].toInt() and 255) }
+                            val nickname = buffer.copyOfRange(16, 144).takeWhile { it != 0.toByte() }
+                                .toByteArray().toString(Charsets.UTF_8).ifBlank { "PS3" }
+                            detail = "تم اكتشاف $nickname\nIP: ${response.address.hostAddress}\nMAC: $mac\nحزمة RESP صحيحة."
+                            found = true
+                        } else {
+                            detail = "وصل رد UDP لكنه ليس حزمة RESP المتوقعة."
+                        }
+                    } catch (_: SocketTimeoutException) {
+                        detail = "لم يصل رد PS3. تأكد من نفس الشبكة وعدم تفعيل عزل الأجهزة في الراوتر."
+                    }
+                }
+            } catch (e: Exception) {
+                detail = "فشل الاكتشاف: ${e.message ?: "خطأ شبكة"}"
+            } finally {
+                if (lock.isHeld) lock.release()
+            }
+            runOnUiThread {
+                status.text = detail
+                if (found) videoState.text = "تم اكتشاف PS3 — جلسة الفيديو لم تبدأ بعد"
+            }
+        }
     }
 
     private fun validateRegistrationCode() {
