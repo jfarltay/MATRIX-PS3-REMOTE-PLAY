@@ -274,7 +274,7 @@ class MainActivity : Activity() {
                                 if (packet.length >= 156 && String(buffer, 0, 4, Charsets.US_ASCII) == "RESP") {
                                     val mac = buffer.copyOfRange(10, 16).joinToString(":") { "%02X".format(it.toInt() and 255) }
                                     val nickname = String(buffer, 16, 128, Charsets.US_ASCII).trimEnd('\u0000').ifBlank { "PS3" }
-                                    detail = "تم العثور على $nickname\nIP: \${packet.address.hostAddress}\nMAC: $mac\nاستجابة PREMO صحيحة."
+                                    detail = "تم العثور على $nickname\nIP: ${packet.address.hostAddress}\nMAC: $mac\nاستجابة PREMO صحيحة."
                                     found = true
                                 }
                             } catch (_: SocketTimeoutException) { break }
@@ -292,7 +292,7 @@ class MainActivity : Activity() {
                     detail = "لم يصل رد UDP PREMO على 9293. جرّب البحث بعنوان IP وتأكد من عدم وجود عزل للأجهزة بالراوتر."
                 }
             } catch (e: Exception) {
-                detail = "تعذّر البحث: \${e.javaClass.simpleName}: \${e.message ?: "خطأ شبكة"}"
+                detail = "تعذّر البحث: ${e.javaClass.simpleName}: ${e.message ?: "خطأ شبكة"}"
             } finally {
                 if (lock.isHeld) lock.release()
             }
