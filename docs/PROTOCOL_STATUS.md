@@ -27,8 +27,8 @@ These are inherited research observations, not proof that this Android project c
 |---|---|
 | Android project and APK workflow | Scaffold added |
 | Basic app screen | Added |
-| Wi-Fi/IP input and local network check | Basic UI only |
-| UDP discovery | Not implemented in this scaffold |
+| Wi-Fi/IP input and local network check | Implemented; subnet broadcast and direct-IP PREMO discovery with TCP diagnostic fallback |
+| UDP discovery | Implemented in app: SRCH broadcast/subnet/direct-IP on UDP 9293; hardware verification pending |
 | Registration/pairing | Blocked / not implemented |
 | PREMO session | Not implemented |
 | Video receive/decrypt/decode | Not implemented |
