@@ -278,17 +278,17 @@ class MainActivity : Activity() {
                                 buffer[1] == 0x45.toByte() && buffer[2] == 0x53.toByte() && buffer[3] == 0x50.toByte()) {
                                 val mac = (10..15).joinToString(":") { "%02X".format(buffer[it].toInt() and 255) }
                                 val nickname = String(buffer, 16, 128, Charsets.US_ASCII).trimEnd('\u0000').ifBlank { "PS3" }
-                                detail = "تم العثور على $nickname\nIP: \${response.address.hostAddress}\nMAC: $mac\nرد PREMO صحيح."
+                                detail = "تم العثور على $nickname\nIP: ${response.address.hostAddress}\nMAC: $mac\nرد PREMO صحيح."
                                 found = true
-                            } else detail = "وصل رد UDP من \${response.address.hostAddress} لكنه ليس رد PREMO معروفاً."
+                            } else detail = "وصل رد UDP من ${response.address.hostAddress} لكنه ليس رد PREMO معروفاً."
                         } catch (_: SocketTimeoutException) {
-                            detail = "لم يصل رد على \${destination.hostAddress}."
+                            detail = "لم يصل رد على ${destination.hostAddress}."
                         }
                     }
                 }
                 if (!found && targetIp == null) detail += "\nجرّب إدخال IP يدوياً، وتأكد من تعطيل عزل الأجهزة في الراوتر."
             } catch (e: Exception) {
-                detail = "فشل البحث: \${e.javaClass.simpleName}: \${e.message ?: "خطأ شبكة"}"
+                detail = "فشل البحث: ${e.javaClass.simpleName}: ${e.message ?: "خطأ شبكة"}"
             } finally {
                 if (lock.isHeld) lock.release()
             }
