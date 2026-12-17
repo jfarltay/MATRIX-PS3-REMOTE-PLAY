@@ -39,3 +39,7 @@ See [docs/PROTOCOL_STATUS.md](docs/PROTOCOL_STATUS.md). The project is being dev
 5. Add audio playback and latency handling.
 6. Add controller input and optional local recording.
 7. Test on the target PS3 CEX firmware and Android device.
+
+
+## Latest UI work
+- Added a custom MATRIX blue/neon launcher icon (vector/adaptive icon resources).
