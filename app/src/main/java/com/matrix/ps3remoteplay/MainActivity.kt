@@ -331,7 +331,7 @@ class MainActivity : Activity() {
                         // Keep scans bounded to at most 256 addresses per Wi-Fi subnet.
                         if (count in 4L..256L) {
                             for (offset in 1L until (count - 1L)) {
-                                candidates.add(intToIp((base + offset).toInt()))
+                                candidates.add(longToIp(base + offset))
                             }
                         } else if (count > 256L) {
                             diagnostic = "شبكة Wi-Fi أوسع من 256 عنواناً؛ تم إيقاف المسح الشامل لحماية سرعة الشبكة. أدخل IP جهاز PS3 أو استخدم عنوان الراوتر لتحديد النطاق."
@@ -460,6 +460,7 @@ class MainActivity : Activity() {
 
     private fun intToBytes(value: Int) = byteArrayOf(value.toByte(), (value shr 8).toByte(), (value shr 16).toByte(), (value shr 24).toByte())
     private fun intToIp(value: Int): String = intToBytes(value).joinToString(".") { (it.toInt() and 255).toString() }
+    private fun longToIp(value: Long): String = listOf(24, 16, 8, 0).joinToString(".") { shift -> ((value shr shift) and 255L).toString() }
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun matchWrap() = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
     private fun space(h: Int) = View(this).apply { layoutParams = LinearLayout.LayoutParams(1, dp(h)) }
