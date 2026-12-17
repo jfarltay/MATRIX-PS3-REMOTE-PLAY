@@ -3,83 +3,241 @@ package com.matrix.ps3remoteplay
 import android.app.Activity
 import android.os.Bundle
 import android.graphics.Color
+import android.graphics.Typeface
+import android.content.Context
+import android.net.wifi.WifiManager
 import android.view.Gravity
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
-import android.net.wifi.WifiManager
-import android.content.Context
 import java.net.InetAddress
+import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
+    private val worker = Executors.newSingleThreadExecutor()
     private lateinit var status: TextView
-    private lateinit var address: EditText
+    private lateinit var ipInput: EditText
+    private lateinit var networkValue: TextView
+    private lateinit var videoState: TextView
+    private lateinit var fpsValue: TextView
+    private lateinit var resolutionValue: TextView
+    private lateinit var latencyValue: TextView
+    private lateinit var qualityValue: TextView
+    private lateinit var fpsTargetValue: TextView
+    private var selectedQuality = "تلقائي"
+    private var selectedFps = "60 FPS"
+
+    private val bg = Color.rgb(7, 11, 20)
+    private val panel = Color.rgb(17, 25, 40)
+    private val cyan = Color.rgb(0, 225, 200)
+    private val muted = Color.rgb(155, 170, 190)
+    private val white = Color.WHITE
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = Color.rgb(8, 12, 22)
-        window.navigationBarColor = Color.rgb(8, 12, 22)
-        val root = LinearLayout(this).apply {
+        window.statusBarColor = bg
+        window.navigationBarColor = bg
+
+        val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(28, 48, 28, 28)
-            setBackgroundColor(Color.rgb(8, 12, 22))
+            setPadding(dp(18), dp(22), dp(18), dp(28))
+            setBackgroundColor(bg)
         }
-        fun label(value: String, size: Float, color: Int = Color.WHITE) =
-            TextView(this).apply { text = value; textSize = size; setTextColor(color) }
-        root.addView(label("MATRIX", 34f).apply { setTextColor(Color.rgb(0, 220, 190)) })
-        root.addView(label("PS3 REMOTE PLAY", 18f))
-        root.addView(label("نسخة التطوير 0.1.0", 13f, Color.LTGRAY))
-        root.addView(label("اتصل بنفس شبكة Wi-Fi الخاصة بجهاز PS3.", 16f).apply {
-            setPadding(0, 42, 0, 12)
-        })
-        address = EditText(this).apply {
-            hint = "عنوان PS3 مثل 192.168.1.20"
+        val scroll = ScrollView(this).apply { addView(page) }
+
+        page.addView(text("MATRIX", 32f, cyan, true))
+        page.addView(text("PS3 REMOTE PLAY", 15f, white, true))
+        page.addView(text("NETWORK STREAMING • DEVELOPMENT BUILD 0.2", 10f, muted))
+        page.addView(space(18))
+
+        val networkCard = card()
+        networkCard.addView(text("ربط جهاز PS3", 19f, white, true))
+        networkCard.addView(text("خلّي الهاتف والـ PS3 على نفس شبكة Wi-Fi، واكتب عنوان IP الظاهر بإعدادات الشبكة في PS3.", 13f, muted))
+        ipInput = EditText(this).apply {
+            hint = "مثال: 192.168.1.20"
             setSingleLine(true)
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.GRAY)
+            setTextColor(white)
+            setHintTextColor(muted)
+            textSize = 16f
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            inputType =  android.text.InputType.TYPE_CLASS_TEXT
         }
-        root.addView(address, LinearLayout.LayoutParams(-1, -2))
+        networkCard.addView(ipInput, matchWrap())
         val check = Button(this).apply {
-            text = "فحص الاتصال المحلي"
+            text = "فحص الشبكة وعنوان PS3"
             setOnClickListener { checkNetwork() }
         }
-        root.addView(check)
-        status = label("الحالة: بانتظار الفحص", 14f, Color.rgb(255, 200, 90)).apply {
-            setPadding(0, 20, 0, 12)
-        }
-        root.addView(status)
-        root.addView(label(
-            "تنبيه: استقبال بث PS3 والتسجيل غير مفعّلين بعد. تسجيل الجهاز مع PS3 وفك تشفير/ترميز الفيديو ما زالا قيد التطوير؛ هذه النسخة لا تدّعي أنها Remote Play مكتمل.",
-            14f, Color.LTGRAY
-        ))
-        setContentView(root)
+        networkCard.addView(check, matchWrap())
+        networkValue = text("الشبكة: لم يتم الفحص", 13f, muted)
+        networkCard.addView(networkValue)
+        status = text("الحالة: بانتظار عنوان IP", 13f, Color.rgb(255, 194, 90), true)
+        networkCard.addView(status)
+        page.addView(networkCard)
+
+        page.addView(space(14))
+        page.addView(text("شاشة اللعب", 19f, white, true))
+        val videoCard = card()
+        videoCard.gravity = Gravity.CENTER
+        videoCard.minimumHeight = dp(190)
+        videoCard.addView(text("▶", 42f, cyan, true).apply { gravity = Gravity.CENTER })
+        videoState = text("لا يوجد بث فيديو متصل", 15f, white, true).apply { gravity = Gravity.CENTER }
+        videoCard.addView(videoState)
+        videoCard.addView(text("تظهر صورة PS3 هنا بعد اكتمال التسجيل وإنشاء جلسة البث وفك ترميز الفيديو.", 12f, muted).apply {
+            gravity = Gravity.CENTER
+            textAlignment = View.TEXT_ALIGNMENT_CENTER
+        })
+        page.addView(videoCard)
+
+        page.addView(space(14))
+        page.addView(text("مراقبة الأداء", 19f, white, true))
+        val metrics = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val m1 = metric("FPS الفعلي", "—")
+        val m2 = metric("الدقة الفعلية", "—")
+        val m3 = metric("التأخير", "—")
+        fpsValue = m1.second
+        resolutionValue = m2.second
+        latencyValue = m3.second
+        metrics.addView(m1.first, LinearLayout.LayoutParams(0, dp(88), 1f).apply { marginEnd = dp(6) })
+        metrics.addView(m2.first, LinearLayout.LayoutParams(0, dp(88), 1f).apply { marginEnd = dp(6) })
+        metrics.addView(m3.first, LinearLayout.LayoutParams(0, dp(88), 1f))
+        page.addView(metrics)
+
+        page.addView(space(14))
+        page.addView(text("إعدادات جودة البث المطلوبة", 19f, white, true))
+        val settings = card()
+        settings.addView(text("الدقة المستهدفة", 14f, muted, true))
+        qualityValue = text("الوضع المختار: $selectedQuality", 13f, cyan)
+        settings.addView(qualityValue)
+        settings.addView(choiceRow(listOf("تلقائي", "720p", "1080p"), true))
+        settings.addView(space(8))
+        settings.addView(text("معدل الإطارات المستهدف", 14f, muted, true))
+        fpsTargetValue = text("الهدف المختار: $selectedFps", 13f, cyan)
+        settings.addView(fpsTargetValue)
+        settings.addView(choiceRow(listOf("30 FPS", "60 FPS", "120 FPS"), false))
+        settings.addView(text("هذه اختيارات مستهدفة للواجهة فقط؛ لا تغيّر بث PS3 فعلياً قبل اكتمال بروتوكول الاتصال وفك الترميز.", 11f, muted))
+        page.addView(settings)
+
+        page.addView(space(14))
+        page.addView(text("ميزات التطبيق", 18f, white, true))
+        val features = card()
+        listOf(
+            "✓ إدخال IP وفحص الشبكة المحلية",
+            "✓ التحقق من أن الجهازين على نفس الشبكة الفرعية",
+            "✓ لوحة قياس FPS والدقة والتأخير (تنتظر بيانات البث)",
+            "✓ خيارات جودة وFPS مستهدفة",
+            "… اكتشاف PS3 وتسجيل الاقتران: قيد التطوير",
+            "… استقبال الفيديو والصوت والتحكم والتسجيل: غير مفعّل بعد"
+        ).forEach { features.addView(text(it, 12f, if (it.startsWith("✓")) cyan else muted)) }
+        page.addView(features)
+        page.addView(space(12))
+        page.addView(text("مهم: نجاح فحص الشبكة لا يعني أن شاشة PS3 بدأت بالبث. يلزم إكمال تسجيل الجهاز وبروتوكول PREMO وفك تشفير الفيديو؛ لن نعرض FPS أو دقة وهمية.", 12f, Color.rgb(255, 194, 90)))
+
+        setContentView(scroll)
     }
 
     private fun checkNetwork() {
-        val ip = address.text.toString().trim()
-        if (ip.isBlank()) {
-            status.text = "اكتب عنوان IP لجهاز PS3 أولاً."
+        val target = parseIpv4(ipInput.text.toString().trim())
+        if (target == null) {
+            status.text = "اكتب IPv4 صحيحاً، مثال 192.168.1.20"
             return
         }
-        try {
-            val parsed = InetAddress.getByName(ip)
-            if (!parsed.hostAddress.equals(ip)) {
-                status.text = "اكتب عنوان IPv4 صحيحاً."
-                return
-            }
+        status.text = "جارٍ فحص الشبكة..."
+        worker.execute {
             val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
             @Suppress("DEPRECATION")
-            val local = wifi.connectionInfo.ipAddress
-            val localIp = listOf(0, 8, 16, 24).joinToString(".") { ((local shr it) and 255).toString() }
-            status.text = if (localIp != "0.0.0.0") {
-                "الهاتف على Wi-Fi بعنوان $localIp. تم التحقق من صيغة عنوان PS3؛ لم يتم إنشاء جلسة بث."
-            } else {
-                "الهاتف غير متصل بشبكة Wi-Fi حالياً."
+            val dhcp = wifi.dhcpInfo
+            @Suppress("DEPRECATION")
+            val ipInt = dhcp.ipAddress
+            val maskInt = dhcp.netmask
+            val localIp = intToIp(ipInt)
+            val mask = intToIp(maskInt)
+            val localBytes = intToBytes(ipInt)
+            val maskBytes = intToBytes(maskInt)
+            val sameSubnet = ipInt != 0 && (0..3).all { (localBytes[it].toInt() and maskBytes[it].toInt()) == (target[it].toInt() and maskBytes[it].toInt()) }
+            val ping = try { InetAddress.getByAddress(target).isReachable(1200) } catch (_: Exception) { false }
+            runOnUiThread {
+                networkValue.text = if (ipInt == 0) "الهاتف غير متصل بـ Wi-Fi أو تعذّر قراءة إعدادات DHCP."
+                    else "IP الهاتف: $localIp   •   قناع الشبكة: $mask"
+                when {
+                    ipInt == 0 -> status.text = "تعذّر قراءة شبكة Wi-Fi."
+                    sameSubnet && ping -> status.text = "العنوان ضمن نفس الشبكة والجهاز يرد على فحص الوصول. هذا ليس اتصال بث."
+                    sameSubnet -> status.text = "العنوان ضمن نفس الشبكة. PS3 لم يرد على فحص الوصول؛ قد يمنع ICMP."
+                    else -> status.text = "عنوان PS3 ليس ضمن نفس الشبكة الفرعية للهاتف."
+                }
             }
-        } catch (_: Exception) {
-            status.text = "عنوان IP غير صالح."
         }
+    }
+
+    private fun parseIpv4(value: String): ByteArray? {
+        val parts = value.split(".")
+        if (parts.size != 4) return null
+        val nums = parts.map { it.toIntOrNull() ?: return null }
+        if (nums.any { it !in 0..255 }) return null
+        return ByteArray(4) { nums[it].toByte() }
+    }
+
+    private fun intToBytes(value: Int) = byteArrayOf(value.toByte(), (value shr 8).toByte(), (value shr 16).toByte(), (value shr 24).toByte())
+    private fun intToIp(value: Int): String = intToBytes(value).joinToString(".") { (it.toInt() and 255).toString() }
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private fun matchWrap() = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
+    private fun space(h: Int) = View(this).apply { layoutParams = LinearLayout.LayoutParams(1, dp(h)) }
+
+    private fun text(value: String, size: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
+        text = value
+        textSize = size
+        setTextColor(color)
+        if (bold) setTypeface(null, Typeface.BOLD)
+        setPadding(0, dp(5), 0, dp(5))
+    }
+
+    private fun card() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(14), dp(12), dp(14), dp(12))
+        setBackgroundColor(panel)
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
+    }
+
+    private fun metric(label: String, value: String): Pair<LinearLayout, TextView> {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(4), dp(8), dp(4), dp(8))
+            setBackgroundColor(panel)
+        }
+        box.addView(text(label, 11f, muted))
+        val number = text(value, 22f, cyan, true)
+        box.addView(number)
+        return Pair(box, number)
+    }
+
+    private fun choiceRow(options: List<String>, quality: Boolean): LinearLayout {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        options.forEach { option ->
+            val button = Button(this).apply {
+                text = option
+                textSize = 10f
+                setOnClickListener {
+                    if (quality) {
+                        selectedQuality = option
+                        qualityValue.text = "الوضع المختار: $selectedQuality"
+                    } else {
+                        selectedFps = option
+                        fpsTargetValue.text = "الهدف المختار: $selectedFps"
+                    }
+                }
+            }
+            row.addView(button, LinearLayout.LayoutParams(0, dp(46), 1f).apply {
+                marginEnd = dp(3)
+            })
+        }
+        return row
+    }
+
+    override fun onDestroy() {
+        worker.shutdownNow()
+        super.onDestroy()
     }
 }
