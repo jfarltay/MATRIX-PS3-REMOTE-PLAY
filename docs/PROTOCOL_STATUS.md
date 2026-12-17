@@ -8,13 +8,16 @@ The public research project `dsdmsa/PsOldRemotePlay` was inspected as a referenc
 - UDP SRCH/RESP discovery on PREMO port 9293, as implemented by the reference Android discoverer.
 - PREMO session setup and session-key derivation as researched.
 - Video transport/decryption as incomplete.
-- PS3 registration endpoint `/sce/premo/regist` as blocked by an unresolved 8-byte IV/context value; previously tried values were reported to fail.
-- A possible xRegistry-based research direction, not a verified end-user procedure.
+- PS3 registration endpoint `/sce/premo/regist` as blocked by an unresolved 8-byte IV/context value.
+- The reference research reports that PIN-as-64-bit, PIN-as-32-bit, swapped PIN halves, device MAC, PSID, and 17 other tested encodings did not produce a valid registration.
+- The current research hypothesis is that the context is a device/hardware identity value, but this remains unverified.
+- A separate iOS research project describes an experimental xRegistry-based route. It is not a verified registration procedure and is not being used by this Android app; do not replace the console registry as a workaround.
 
 These are inherited research observations, not proof that this Android project can pair or stream.
 
 ## Required verification before claiming functionality
 - Capture and document discovery request and response bytes.
+- Identify the source and byte order of the 8-byte registration context from reliable implementation evidence or a repeatable legitimate registration trace; do not substitute guessed PIN/MAC/PSID values.
 - Confirm registration request fields and cryptographic context against repeatable hardware tests.
 - Verify pairing on the intended CEX firmware.
 - Verify session establishment and packet authentication.
