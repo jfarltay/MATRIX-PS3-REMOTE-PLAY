@@ -438,7 +438,7 @@ class MainActivity : Activity() {
             }
             val ping = try { InetAddress.getByAddress(target).isReachable(1200) } catch (_: Exception) { false }
             runOnUiThread {
-                networkValue.text = if (ipInt == 0) "الهاتف غير متصل بـ Wi-Fi أو تعذّر قراءة إعدادات DHCP."
+                networkValue.text = if (localIp == "غير معروف") "الهاتف غير متصل بـ Wi-Fi أو تعذّر قراءة عنوان IPv4."
                     else "IP الهاتف: $localIp   •   قناع الشبكة: $mask"
                 when {
                     localIp == "غير معروف" -> status.text = "تعذّر قراءة شبكة Wi-Fi أو عنوان IPv4."
