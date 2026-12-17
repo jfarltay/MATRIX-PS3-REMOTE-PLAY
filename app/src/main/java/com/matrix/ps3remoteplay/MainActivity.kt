@@ -65,17 +65,18 @@ class MainActivity : Activity() {
 
         val networkCard = card()
         networkCard.addView(text("ربط جهاز PS3", 19f, white, true))
-        networkCard.addView(text("خلّي الهاتف والـ PS3 على نفس شبكة Wi-Fi، واكتب عنوان IP الظاهر بإعدادات الشبكة في PS3.", 13f, muted))
-        networkCard.addView(instructionCard("1", "🎮 شلون أطلع IP جهاز PS3؟", "من XMB افتح Settings ← Network Settings ← Settings and Connection Status List ← IP Address.", "مثال توضيحي فقط: 192.168.1.20"))
+        networkCard.addView(text("خلّي الهاتف والـ PS3 على نفس شبكة Wi-Fi. عنوان جهازك المحفوظ: 192.168.0.200.", 13f, muted))
+        networkCard.addView(instructionCard("1", "🎮 شلون أطلع IP جهاز PS3؟", "من XMB افتح Settings ← Network Settings ← Settings and Connection Status List ← IP Address.", "عنوان جهازك: 192.168.0.200"))
         ipInput = EditText(this).apply {
-            hint = "مثال: 192.168.1.20"
+            hint = "192.168.0.200"
             setSingleLine(true)
             setTextColor(white)
             setHintTextColor(muted)
             textSize = 16f
             setPadding(dp(12), dp(10), dp(12), dp(10))
-            inputType =  android.text.InputType.TYPE_CLASS_TEXT
+            inputType = android.text.InputType.TYPE_CLASS_TEXT
         }
+        ipInput.setText("192.168.0.200")
         networkCard.addView(ipInput, matchWrap())
         val check = Button(this).apply {
             text = "فحص الشبكة وعنوان PS3"
@@ -93,7 +94,7 @@ class MainActivity : Activity() {
         }
         networkCard.addView(discoverIp, matchWrap())
         val probe = Button(this).apply {
-            text = "فحص منفذ جلسة PREMO (9293)"
+            text = "فحص منفذ جلسة PREMO (TCP 9293)"
             setOnClickListener { probePremoPort(ipInput.text.toString().trim()) }
         }
         networkCard.addView(probe, matchWrap())
@@ -236,9 +237,9 @@ class MainActivity : Activity() {
             status.text = "عنوان IP غير صحيح. مثال: 192.168.1.20"
             return
         }
-        status.text = "جارٍ البحث عن PS3 عبر UDP 9293..."
+        status.text = "جارٍ البحث عن PS3 عبر بروتوكول الاكتشاف UDP 1119..."
         worker.execute {
-            var detail = "لم يتم العثور على رد PREMO."
+            var detail = "لم يتم العثور على رد اكتشاف PS3."
             var found = false
             val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
             val lock = wifi.createMulticastLock("matrix-premo-discovery")
@@ -264,7 +265,7 @@ class MainActivity : Activity() {
                     DatagramSocket().use { socket ->
                         socket.broadcast = true
                         socket.soTimeout = 1200
-                        socket.send(DatagramPacket(srch, srch.size, destination, 9293))
+                        socket.send(DatagramPacket(srch, srch.size, destination, 1119))
                         val deadline = System.currentTimeMillis() + 1200
                         while (!found && System.currentTimeMillis() < deadline) {
                             val buffer = ByteArray(256)
@@ -289,7 +290,7 @@ class MainActivity : Activity() {
                         detail = "لم يرد PS3 على UDP ولا TCP 9293. تحقق من IP ومن نفس Wi-Fi وأوقف عزل الأجهزة."
                     }
                 } else if (!found) {
-                    detail = "لم يصل رد UDP PREMO على 9293. جرّب البحث بعنوان IP وتأكد من عدم وجود عزل للأجهزة بالراوتر."
+                    detail = "لم يصل رد اكتشاف PS3 على UDP 1119. تحقق من نفس Wi-Fi ومن إعدادات عزل الأجهزة بالراوتر."
                 }
             } catch (e: Exception) {
                 detail = "تعذّر البحث: ${e.javaClass.simpleName}: ${e.message ?: "خطأ شبكة"}"
