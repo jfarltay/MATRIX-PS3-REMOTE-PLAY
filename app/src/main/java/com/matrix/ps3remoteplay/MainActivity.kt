@@ -286,37 +286,77 @@ class MainActivity : Activity() {
                 }
 
                 if (targetIp == null && results.isEmpty()) {
-                    val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-                    @Suppress("DEPRECATION")
-                    val dhcp = wifi.dhcpInfo
-                    val local = dhcp.ipAddress
-                    val mask = dhcp.netmask
-                    if (local != 0 && mask != 0) {
-                        val base = local and mask
-                        val broadcast = base or mask.inv()
-                        val hostCount = (broadcast.toLong() - base.toLong()).coerceAtLeast(0)
-                        if (hostCount in 2..256) {
-                            val pool = Executors.newFixedThreadPool(32)
-                            try {
-                                val tasks = (1L until hostCount).map { offset ->
-                                    pool.submit<String?> {
-                                        val candidate = intToIp((base.toLong() + offset).toInt())
-                                        if (candidate == intToIp(local)) return@submit null
-                                        try {
-                                            Socket().use { it.connect(InetSocketAddress(candidate, 9293), 450) }
-                                            candidate
-                                        } catch (_: Exception) { null }
-                                    }
-                                }
-                                tasks.forEach { task -> task.get()?.let { results[it] = "منفذ TCP 9293 مفتوح — يحتاج تأكيد PREMO" } }
-                            } finally {
-                                pool.shutdownNow()
+                    // Build subnet candidates from active IPv4 interfaces first. DHCP is a fallback
+                    // because some Android 15 builds report an empty/deprecated dhcpInfo value.
+                    val subnets = LinkedHashMap<String, Pair<Long, Long>>()
+                    try {
+                        for (iface in Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                            if (!iface.isUp || iface.isLoopback) continue
+                            val name = iface.name.lowercase()
+                            if (!name.startsWith("wlan") && !name.startsWith("wifi")) continue
+                            for (entry in iface.interfaceAddresses) {
+                                val addr = entry.address
+                                if (addr !is Inet4Address || addr.isLoopbackAddress || addr.isLinkLocalAddress) continue
+                                val prefix = entry.networkPrefixLength.toInt().coerceIn(1, 30)
+                                val ipBytes = addr.address
+                                val ipValue = ((ipBytes[0].toLong() and 255) shl 24) or
+                                    ((ipBytes[1].toLong() and 255) shl 16) or
+                                    ((ipBytes[2].toLong() and 255) shl 8) or
+                                    (ipBytes[3].toLong() and 255)
+                                val hostMask = (1L shl (32 - prefix)) - 1L
+                                val base = ipValue and hostMask.inv() and 0xffffffffL
+                                val count = hostMask + 1L
+                                subnets["$base/$prefix"] = Pair(base, count)
                             }
-                        } else {
-                            diagnostic = "نطاق الشبكة أكبر من حد الفحص التلقائي؛ جرّب IP الجهاز مباشرة."
                         }
-                    } else {
-                        diagnostic = "الهاتف غير متصل بشبكة Wi-Fi أو تعذّر قراءة نطاق الشبكة."
+                    } catch (_: Exception) { }
+                    if (subnets.isEmpty()) {
+                        val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+                        @Suppress("DEPRECATION")
+                        val dhcp = wifi.dhcpInfo
+                        val local = dhcp.ipAddress
+                        val mask = dhcp.netmask
+                        if (local != 0 && mask != 0) {
+                            val localUnsigned = local.toLong() and 0xffffffffL
+                            val maskUnsigned = mask.toLong() and 0xffffffffL
+                            val base = localUnsigned and maskUnsigned
+                            val hostMask = maskUnsigned.inv() and 0xffffffffL
+                            subnets["dhcp"] = Pair(base, hostMask + 1L)
+                        }
+                    }
+
+                    val candidates = LinkedHashSet<String>()
+                    for ((_, subnet) in subnets) {
+                        val (base, count) = subnet
+                        // Keep scans bounded to at most 256 addresses per Wi-Fi subnet.
+                        if (count in 4L..256L) {
+                            for (offset in 1L until (count - 1L)) {
+                                candidates.add(intToIp((base + offset).toInt()))
+                            }
+                        } else if (count > 256L) {
+                            diagnostic = "شبكة Wi-Fi أوسع من 256 عنواناً؛ تم إيقاف المسح الشامل لحماية سرعة الشبكة. أدخل IP جهاز PS3 أو استخدم عنوان الراوتر لتحديد النطاق."
+                        }
+                    }
+
+                    if (candidates.isNotEmpty()) {
+                        val pool = Executors.newFixedThreadPool(32)
+                        try {
+                            val tasks = candidates.map { candidate ->
+                                pool.submit<String?> {
+                                    try {
+                                        Socket().use { it.connect(InetSocketAddress(candidate, 9293), 550) }
+                                        candidate
+                                    } catch (_: Exception) { null }
+                                }
+                            }
+                            tasks.forEach { task ->
+                                task.get()?.let { results[it] = "منفذ TCP 9293 مفتوح — جهاز محتمل، وليس تأكيد PS3" }
+                            }
+                        } finally {
+                            pool.shutdownNow()
+                        }
+                    } else if (diagnostic.isBlank()) {
+                        diagnostic = "لم أستطع استخراج نطاق IPv4 من واجهة Wi-Fi. تأكد من اتصال الهاتف بالواي فاي ثم أعد المحاولة."
                     }
                 }
             } catch (e: Exception) {
@@ -356,19 +396,52 @@ class MainActivity : Activity() {
             @Suppress("DEPRECATION")
             val dhcp = wifi.dhcpInfo
             @Suppress("DEPRECATION")
-            val ipInt = dhcp.ipAddress
-            val maskInt = dhcp.netmask
-            val localIp = intToIp(ipInt)
-            val mask = intToIp(maskInt)
-            val localBytes = intToBytes(ipInt)
-            val maskBytes = intToBytes(maskInt)
-            val sameSubnet = ipInt != 0 && (0..3).all { (localBytes[it].toInt() and maskBytes[it].toInt()) == (target[it].toInt() and maskBytes[it].toInt()) }
+            val dhcpIp = dhcp.ipAddress
+            @Suppress("DEPRECATION")
+            val dhcpMask = dhcp.netmask
+            var localIp = if (dhcpIp != 0) intToIp(dhcpIp) else "غير معروف"
+            var mask = if (dhcpMask != 0) intToIp(dhcpMask) else "غير معروف"
+            var sameSubnet = false
+            try {
+                for (iface in Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                    if (!iface.isUp || iface.isLoopback) continue
+                    val name = iface.name.lowercase()
+                    if (!name.startsWith("wlan") && !name.startsWith("wifi")) continue
+                    for (entry in iface.interfaceAddresses) {
+                        val addr = entry.address
+                        if (addr !is Inet4Address) continue
+                        localIp = addr.hostAddress ?: localIp
+                        val prefix = entry.networkPrefixLength.toInt().coerceIn(1, 32)
+                        val localBytes = addr.address
+                        val bits = prefix
+                        var matches = true
+                        for (i in 0..3) {
+                            val remaining = (bits - i * 8).coerceIn(0, 8)
+                            val byteMask = if (remaining == 0) 0 else (0xff shl (8 - remaining)) and 0xff
+                            if ((localBytes[i].toInt() and 255 and byteMask) != (target[i].toInt() and 255 and byteMask)) matches = false
+                        }
+                        if (matches) {
+                            sameSubnet = true
+                            val maskBytes = ByteArray(4) { i ->
+                                val remaining = (bits - i * 8).coerceIn(0, 8)
+                                (if (remaining == 0) 0 else (0xff shl (8 - remaining)) and 0xff).toByte()
+                            }
+                            mask = maskBytes.joinToString(".") { (it.toInt() and 255).toString() }
+                        }
+                    }
+                }
+            } catch (_: Exception) { }
+            if (!sameSubnet && dhcpIp != 0 && dhcpMask != 0) {
+                val localBytes = intToBytes(dhcpIp)
+                val maskBytes = intToBytes(dhcpMask)
+                sameSubnet = (0..3).all { (localBytes[it].toInt() and maskBytes[it].toInt()) == (target[it].toInt() and maskBytes[it].toInt()) }
+            }
             val ping = try { InetAddress.getByAddress(target).isReachable(1200) } catch (_: Exception) { false }
             runOnUiThread {
                 networkValue.text = if (ipInt == 0) "الهاتف غير متصل بـ Wi-Fi أو تعذّر قراءة إعدادات DHCP."
                     else "IP الهاتف: $localIp   •   قناع الشبكة: $mask"
                 when {
-                    ipInt == 0 -> status.text = "تعذّر قراءة شبكة Wi-Fi."
+                    localIp == "غير معروف" -> status.text = "تعذّر قراءة شبكة Wi-Fi أو عنوان IPv4."
                     sameSubnet && ping -> status.text = "العنوان ضمن نفس الشبكة والجهاز يرد على فحص الوصول. هذا ليس اتصال بث."
                     sameSubnet -> status.text = "العنوان ضمن نفس الشبكة. PS3 لم يرد على فحص الوصول؛ قد يمنع ICMP."
                     else -> status.text = "عنوان PS3 ليس ضمن نفس الشبكة الفرعية للهاتف."
