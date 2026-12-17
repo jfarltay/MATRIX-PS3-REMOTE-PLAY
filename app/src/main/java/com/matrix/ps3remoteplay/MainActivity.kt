@@ -105,7 +105,7 @@ class MainActivity : Activity() {
         networkCard.addView(space(12))
         networkCard.addView(text("الطريقة الثانية: رمز تسجيل Remote Play", 16f, cyan, true))
         networkCard.addView(instructionCard("2", "🔢 شلون أطلع رمز التسجيل؟", "على PS3 افتح Settings ← Remote Play Settings ← Register Device. تظهر شاشة زرقاء فيها رمز من 8 أرقام ووقت متبقٍ.", "أدخل الرمز الظاهر على جهازك أنت؛ لا تستخدم رمزاً قديماً."))
-        networkCard.addView(text("أدخل الرمز المؤقت المكوّن من 8 أرقام الظاهر على شاشة PS3. لا تحفظ الرمز ولا تشاركه؛ تنتهي صلاحيته بعد وقت قصير.", 12f, muted))
+        networkCard.addView(text("أدخل الرمز المؤقت الظاهر على PS3 لفحص الصيغة محلياً فقط. التطبيق لا يرسل الرمز إلى الجهاز حالياً، ولا يبدأ الاقتران؛ لا تشارك الرمز مع أي شخص.", 12f, muted))
         pinInput = EditText(this).apply {
             hint = "رمز التسجيل - 8 أرقام"
             setSingleLine(true)
@@ -117,13 +117,13 @@ class MainActivity : Activity() {
         }
         networkCard.addView(pinInput, matchWrap())
         val register = Button(this).apply {
-            text = "تحقق من رمز التسجيل"
+            text = "فحص صيغة الرمز فقط"
             setOnClickListener { validateRegistrationCode() }
         }
         networkCard.addView(register, matchWrap())
         pairingStatus = text("حالة التسجيل: لم يبدأ", 12f, muted)
         networkCard.addView(pairingStatus)
-        networkCard.addView(text("اتبع اسم نقطة الوصول الذي تعرضه شاشة PS3، مثل PS3REGIST_…؛ قد تتغير اللاحقة في كل محاولة.", 11f, muted))
+        networkCard.addView(text("ملاحظة: لا تتصل بنقطة وصول أو تغيّر إعدادات الشبكة اعتماداً على هذه الشاشة. الاقتران الفعلي غير منفذ بعد.", 11f, muted))
         page.addView(networkCard)
 
         page.addView(space(14))
@@ -174,11 +174,11 @@ class MainActivity : Activity() {
         val features = card()
         listOf(
             "✓ إدخال IP وفحص الشبكة المحلية",
-            "✓ حقل رمز التسجيل والتحقق من أنه 8 أرقام",
+            "✓ فحص محلي لصيغة الرمز (8 أرقام) دون إرساله",
             "✓ التحقق من أن الجهازين على نفس الشبكة الفرعية",
             "✓ لوحة قياس FPS والدقة والتأخير (تنتظر بيانات البث)",
             "✓ خيارات جودة وFPS مستهدفة",
-            "… إرسال طلب التسجيل المشفّر: غير متاح حتى حسم قيمة IV المجهولة",
+            "… إرسال طلب التسجيل المشفّر: متوقف — قيمة سياق IV ذات 8 بايت غير محسومة",
             "… استقبال الفيديو والصوت والتحكم والتسجيل: غير مفعّل بعد"
         ).forEach { features.addView(text(it, 12f, if (it.startsWith("✓")) cyan else muted)) }
         page.addView(features)
@@ -311,7 +311,7 @@ class MainActivity : Activity() {
         val pin = pinInput.text.toString().trim()
         pairingStatus.text = when {
             pin.length != 8 || pin.any { !it.isDigit() } -> "أدخل الرمز المؤقت كاملاً: 8 أرقام."
-            else -> "صيغة الرمز صحيحة. لم يُرسل إلى PS3 بعد؛ تشفير طلب التسجيل يحتاج حل قيمة بروتوكول غير محسومة."
+            else -> "الصيغة صحيحة محلياً فقط. لم يُرسل الرمز ولم تبدأ عملية التسجيل؛ طلب PREMO مشفّر ويتطلب قيمة سياق 8 بايت لم تُحسم بعد."
         }
     }
 
