@@ -30,7 +30,7 @@ These are inherited research observations, not proof that this Android project c
 |---|---|
 | Android project and APK workflow | Scaffold added |
 | Basic app screen | Added |
-| Wi-Fi/IP input and local network check | Implemented; subnet broadcast and direct-IP PS3 discovery with TCP 9293 diagnostic fallback |
+| Wi-Fi/IP input and local network check | Implemented; direct-IP SRCH, multi-interface broadcast collection, and bounded TCP 9293 fallback scan on the active Wi-Fi subnet (up to 256 address slots); hardware verification pending |
 | UDP discovery | Implemented in app: SRCH broadcast/subnet/direct-IP on UDP 9293; hardware verification pending |
 | Registration/pairing | Blocked / not implemented |
 | PREMO session | Not implemented |
