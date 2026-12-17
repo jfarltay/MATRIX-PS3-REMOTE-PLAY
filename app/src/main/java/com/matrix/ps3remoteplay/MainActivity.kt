@@ -236,59 +236,63 @@ class MainActivity : Activity() {
             status.text = "عنوان IP غير صحيح. مثال: 192.168.1.20"
             return
         }
-        status.text = "جارٍ البحث عن PS3... انتظر حتى 8 ثوانٍ"
+        status.text = "جارٍ البحث عن PS3 عبر UDP 9293..."
         worker.execute {
+            var detail = "لم يتم العثور على رد PREMO."
             var found = false
-            var detail = "لم يصل رد PREMO من PS3."
             val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
             val lock = wifi.createMulticastLock("matrix-premo-discovery")
             try {
                 lock.setReferenceCounted(false)
                 lock.acquire()
-                val destinations = ArrayList<InetAddress>()
-                if (targetIp != null) destinations.add(InetAddress.getByName(targetIp))
+                val targets = LinkedHashSet<InetAddress>()
+                if (targetIp != null) targets.add(InetAddress.getByName(targetIp))
                 else {
-                    destinations.add(InetAddress.getByName("255.255.255.255"))
+                    targets.add(InetAddress.getByName("255.255.255.255"))
                     try {
                         for (iface in Collections.list(NetworkInterface.getNetworkInterfaces())) {
                             if (!iface.isUp || iface.isLoopback) continue
                             for (entry in iface.interfaceAddresses) {
-                                if (entry.address is Inet4Address) {
-                                    val broadcast = entry.broadcast
-                                    if (broadcast != null && !destinations.contains(broadcast)) destinations.add(broadcast)
-                                }
+                                if (entry.address is Inet4Address) entry.broadcast?.let { targets.add(it) }
                             }
                         }
                     } catch (_: Exception) { }
                 }
                 val srch = byteArrayOf(0x53, 0x52, 0x43, 0x48)
-                for (destination in destinations) {
+                for (destination in targets) {
                     if (found) break
-                    DatagramSocket(null).use { socket ->
-                        socket.reuseAddress = true
+                    DatagramSocket().use { socket ->
                         socket.broadcast = true
-                        socket.soTimeout = 1800
-                        socket.bind(InetSocketAddress(0))
+                        socket.soTimeout = 1200
                         socket.send(DatagramPacket(srch, srch.size, destination, 9293))
-                        val buffer = ByteArray(256)
-                        val response = DatagramPacket(buffer, buffer.size)
-                        try {
-                            socket.receive(response)
-                            if (response.length >= 156 && buffer[0] == 0x52.toByte() &&
-                                buffer[1] == 0x45.toByte() && buffer[2] == 0x53.toByte() && buffer[3] == 0x50.toByte()) {
-                                val mac = (10..15).joinToString(":") { "%02X".format(buffer[it].toInt() and 255) }
-                                val nickname = String(buffer, 16, 128, Charsets.US_ASCII).trimEnd('\u0000').ifBlank { "PS3" }
-                                detail = "تم العثور على $nickname\nIP: ${response.address.hostAddress}\nMAC: $mac\nرد PREMO صحيح."
-                                found = true
-                            } else detail = "وصل رد UDP من ${response.address.hostAddress} لكنه ليس رد PREMO معروفاً."
-                        } catch (_: SocketTimeoutException) {
-                            detail = "لم يصل رد على ${destination.hostAddress}."
+                        val deadline = System.currentTimeMillis() + 1200
+                        while (!found && System.currentTimeMillis() < deadline) {
+                            val buffer = ByteArray(256)
+                            val packet = DatagramPacket(buffer, buffer.size)
+                            try {
+                                socket.receive(packet)
+                                if (packet.length >= 156 && String(buffer, 0, 4, Charsets.US_ASCII) == "RESP") {
+                                    val mac = buffer.copyOfRange(10, 16).joinToString(":") { "%02X".format(it.toInt() and 255) }
+                                    val nickname = String(buffer, 16, 128, Charsets.US_ASCII).trimEnd('\u0000').ifBlank { "PS3" }
+                                    detail = "تم العثور على $nickname\nIP: \${packet.address.hostAddress}\nMAC: $mac\nاستجابة PREMO صحيحة."
+                                    found = true
+                                }
+                            } catch (_: SocketTimeoutException) { break }
                         }
                     }
                 }
-                if (!found && targetIp == null) detail += "\nجرّب إدخال IP يدوياً، وتأكد من تعطيل عزل الأجهزة في الراوتر."
+                if (!found && targetIp != null) {
+                    try {
+                        Socket().use { socket -> socket.connect(InetSocketAddress(targetIp, 9293), 1800) }
+                        detail = "منفذ PREMO TCP 9293 مفتوح على $targetIp، لكن لم يصل رد UDP RESP. هذا كشف خدمة محتملة فقط."
+                    } catch (_: Exception) {
+                        detail = "لم يرد PS3 على UDP ولا TCP 9293. تحقق من IP ومن نفس Wi-Fi وأوقف عزل الأجهزة."
+                    }
+                } else if (!found) {
+                    detail = "لم يصل رد UDP PREMO على 9293. جرّب البحث بعنوان IP وتأكد من عدم وجود عزل للأجهزة بالراوتر."
+                }
             } catch (e: Exception) {
-                detail = "فشل البحث: ${e.javaClass.simpleName}: ${e.message ?: "خطأ شبكة"}"
+                detail = "تعذّر البحث: \${e.javaClass.simpleName}: \${e.message ?: "خطأ شبكة"}"
             } finally {
                 if (lock.isHeld) lock.release()
             }
@@ -296,7 +300,7 @@ class MainActivity : Activity() {
                 status.text = detail
                 if (found) {
                     ipInput.setText(detail.substringAfter("IP: ").substringBefore("\n"))
-                    videoState.text = "تم اكتشاف PS3 — لم تبدأ جلسة الفيديو بعد"
+                    videoState.text = "تم اكتشاف PS3 — لم يتم إنشاء جلسة فيديو بعد"
                 }
             }
         }
