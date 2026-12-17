@@ -66,7 +66,7 @@ class MainActivity : Activity() {
         val networkCard = card()
         networkCard.addView(text("ربط جهاز PS3", 19f, white, true))
         networkCard.addView(text("خلّي الهاتف والـ PS3 على نفس شبكة Wi-Fi، واكتب عنوان IP الظاهر بإعدادات الشبكة في PS3.", 13f, muted))
-        networkCard.addView(instructionCard("1", "شلون أطلع IP جهاز PS3؟", "من XMB افتح Settings ← Network Settings ← Settings and Connection Status List ← IP Address.", "مثال توضيحي فقط: 192.168.1.20"))
+        networkCard.addView(instructionCard("1", "🎮 شلون أطلع IP جهاز PS3؟", "من XMB افتح Settings ← Network Settings ← Settings and Connection Status List ← IP Address.", "مثال توضيحي فقط: 192.168.1.20"))
         ipInput = EditText(this).apply {
             hint = "مثال: 192.168.1.20"
             setSingleLine(true)
@@ -103,7 +103,7 @@ class MainActivity : Activity() {
         networkCard.addView(status)
         networkCard.addView(space(12))
         networkCard.addView(text("الطريقة الثانية: رمز تسجيل Remote Play", 16f, cyan, true))
-        networkCard.addView(instructionCard("2", "شلون أطلع رمز التسجيل؟", "على PS3 افتح Settings ← Remote Play Settings ← Register Device. تظهر شاشة زرقاء فيها رمز من 8 أرقام ووقت متبقٍ.", "أدخل الرمز الظاهر على جهازك أنت؛ لا تستخدم رمزاً قديماً."))
+        networkCard.addView(instructionCard("2", "🔢 شلون أطلع رمز التسجيل؟", "على PS3 افتح Settings ← Remote Play Settings ← Register Device. تظهر شاشة زرقاء فيها رمز من 8 أرقام ووقت متبقٍ.", "أدخل الرمز الظاهر على جهازك أنت؛ لا تستخدم رمزاً قديماً."))
         networkCard.addView(text("أدخل الرمز المؤقت المكوّن من 8 أرقام الظاهر على شاشة PS3. لا تحفظ الرمز ولا تشاركه؛ تنتهي صلاحيته بعد وقت قصير.", 12f, muted))
         pinInput = EditText(this).apply {
             hint = "رمز التسجيل - 8 أرقام"
