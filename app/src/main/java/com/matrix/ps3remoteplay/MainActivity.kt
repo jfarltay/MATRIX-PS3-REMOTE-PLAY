@@ -87,6 +87,11 @@ class MainActivity : Activity() {
             setOnClickListener { discoverPs3(ipInput.text.toString().trim()) }
         }
         networkCard.addView(discoverIp, matchWrap())
+        val probe = Button(this).apply {
+            text = "فحص منفذ جلسة PREMO (9293)"
+            setOnClickListener { probePremoPort(ipInput.text.toString().trim()) }
+        }
+        networkCard.addView(probe, matchWrap())
         networkValue = text("الشبكة: لم يتم الفحص", 13f, muted)
         networkCard.addView(networkValue)
         status = text("الحالة: بانتظار عنوان IP", 13f, Color.rgb(255, 194, 90), true)
@@ -174,6 +179,25 @@ class MainActivity : Activity() {
         page.addView(text("مهم: نجاح فحص الشبكة لا يعني أن شاشة PS3 بدأت بالبث. يلزم إكمال تسجيل الجهاز وبروتوكول PREMO وفك تشفير الفيديو؛ لن نعرض FPS أو دقة وهمية.", 12f, Color.rgb(255, 194, 90)))
 
         setContentView(scroll)
+    }
+
+    private fun probePremoPort(ip: String) {
+        if (parseIpv4(ip) == null) {
+            status.text = "اكتب عنوان IP صحيحاً أولاً."
+            return
+        }
+        status.text = "جارٍ فحص منفذ PREMO..."
+        worker.execute {
+            val result = try {
+                Socket().use { socket ->
+                    socket.connect(InetSocketAddress(ip, 9293), 1800)
+                    "منفذ TCP 9293 مفتوح على $ip. هذا يؤكد الوصول لخدمة PREMO فقط، وليس اكتمال الاقتران أو جلسة الفيديو."
+                }
+            } catch (e: Exception) {
+                "تعذّر فتح TCP 9293 على $ip: ${e.message ?: "لا يوجد رد"}"
+            }
+            runOnUiThread { status.text = result }
+        }
     }
 
     private fun discoverPs3(targetIp: String?) {
