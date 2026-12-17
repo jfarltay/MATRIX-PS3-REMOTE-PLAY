@@ -5,7 +5,7 @@ This document is deliberately conservative: it separates confirmed research note
 ## Existing research baseline
 The public research project `dsdmsa/PsOldRemotePlay` was inspected as a reference. Its research notes describe:
 
-- UDP discovery on port 1119 as an implemented/researched area.
+- UDP SRCH/RESP discovery on PREMO port 9293, as implemented by the reference Android discoverer.
 - PREMO session setup and session-key derivation as researched.
 - Video transport/decryption as incomplete.
 - PS3 registration endpoint `/sce/premo/regist` as blocked by an unresolved 8-byte IV/context value; previously tried values were reported to fail.
@@ -28,7 +28,7 @@ These are inherited research observations, not proof that this Android project c
 | Android project and APK workflow | Scaffold added |
 | Basic app screen | Added |
 | Wi-Fi/IP input and local network check | Implemented; subnet broadcast and direct-IP PS3 discovery with TCP 9293 diagnostic fallback |
-| UDP discovery | Implemented in app: SRCH broadcast/subnet/direct-IP on UDP 1119; hardware verification pending |
+| UDP discovery | Implemented in app: SRCH broadcast/subnet/direct-IP on UDP 9293; hardware verification pending |
 | Registration/pairing | Blocked / not implemented |
 | PREMO session | Not implemented |
 | Video receive/decrypt/decode | Not implemented |
