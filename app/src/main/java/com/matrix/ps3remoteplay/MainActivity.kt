@@ -19,6 +19,9 @@ import java.net.DatagramSocket
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketTimeoutException
+import java.net.NetworkInterface
+import java.net.Inet4Address
+import java.util.Collections
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
@@ -63,6 +66,7 @@ class MainActivity : Activity() {
         val networkCard = card()
         networkCard.addView(text("ربط جهاز PS3", 19f, white, true))
         networkCard.addView(text("خلّي الهاتف والـ PS3 على نفس شبكة Wi-Fi، واكتب عنوان IP الظاهر بإعدادات الشبكة في PS3.", 13f, muted))
+        networkCard.addView(instructionCard("1", "شلون أطلع IP جهاز PS3؟", "من XMB افتح Settings ← Network Settings ← Settings and Connection Status List ← IP Address.", "مثال توضيحي فقط: 192.168.1.20"))
         ipInput = EditText(this).apply {
             hint = "مثال: 192.168.1.20"
             setSingleLine(true)
@@ -99,6 +103,7 @@ class MainActivity : Activity() {
         networkCard.addView(status)
         networkCard.addView(space(12))
         networkCard.addView(text("الطريقة الثانية: رمز تسجيل Remote Play", 16f, cyan, true))
+        networkCard.addView(instructionCard("2", "شلون أطلع رمز التسجيل؟", "على PS3 افتح Settings ← Remote Play Settings ← Register Device. تظهر شاشة زرقاء فيها رمز من 8 أرقام ووقت متبقٍ.", "أدخل الرمز الظاهر على جهازك أنت؛ لا تستخدم رمزاً قديماً."))
         networkCard.addView(text("أدخل الرمز المؤقت المكوّن من 8 أرقام الظاهر على شاشة PS3. لا تحفظ الرمز ولا تشاركه؛ تنتهي صلاحيته بعد وقت قصير.", 12f, muted))
         pinInput = EditText(this).apply {
             hint = "رمز التسجيل - 8 أرقام"
@@ -182,6 +187,31 @@ class MainActivity : Activity() {
         setContentView(scroll)
     }
 
+    private fun instructionCard(number: String, heading: String, steps: String, example: String): LinearLayout {
+        val guide = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setBackgroundColor(Color.rgb(10, 39, 55))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(9) }
+        }
+        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val badge = TextView(this).apply {
+            text = number
+            textSize = 19f
+            setTextColor(bg)
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setBackgroundColor(cyan)
+            layoutParams = LinearLayout.LayoutParams(dp(38), dp(38))
+        }
+        top.addView(badge)
+        top.addView(text(heading, 15f, white, true).apply { setPadding(dp(10), 0, 0, 0) })
+        guide.addView(top)
+        guide.addView(text(steps, 12f, white))
+        guide.addView(text(example, 12f, cyan, true))
+        return guide
+    }
+
     private fun probePremoPort(ip: String) {
         if (parseIpv4(ip) == null) {
             status.text = "اكتب عنوان IP صحيحاً أولاً."
@@ -203,51 +233,71 @@ class MainActivity : Activity() {
 
     private fun discoverPs3(targetIp: String?) {
         if (targetIp != null && parseIpv4(targetIp) == null) {
-            status.text = "اكتب عنوان IPv4 صحيحاً أولاً."
+            status.text = "عنوان IP غير صحيح. مثال: 192.168.1.20"
             return
         }
-        status.text = "جارٍ البحث عن PS3 عبر PREMO..."
+        status.text = "جارٍ البحث عن PS3... انتظر حتى 8 ثوانٍ"
         worker.execute {
             var found = false
-            var detail = "لم يصل رد من PS3 خلال مهلة البحث."
+            var detail = "لم يصل رد PREMO من PS3."
             val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
             val lock = wifi.createMulticastLock("matrix-premo-discovery")
             try {
                 lock.setReferenceCounted(false)
                 lock.acquire()
-                DatagramSocket(null).use { socket ->
-                    socket.broadcast = true
-                    socket.soTimeout = 1800
-                    socket.bind(InetSocketAddress(0))
-                    val search = byteArrayOf(0x53, 0x52, 0x43, 0x48)
-                    val destination = if (targetIp == null) InetAddress.getByName("255.255.255.255") else InetAddress.getByName(targetIp)
-                    socket.send(DatagramPacket(search, search.size, destination, 9293))
-                    val buffer = ByteArray(512)
-                    val response = DatagramPacket(buffer, buffer.size)
+                val destinations = ArrayList<InetAddress>()
+                if (targetIp != null) destinations.add(InetAddress.getByName(targetIp))
+                else {
+                    destinations.add(InetAddress.getByName("255.255.255.255"))
                     try {
-                        socket.receive(response)
-                        if (response.length >= 156 && buffer[0] == 0x52.toByte() &&
-                            buffer[1] == 0x45.toByte() && buffer[2] == 0x53.toByte() && buffer[3] == 0x50.toByte()) {
-                            val mac = (10..15).joinToString(":") { "%02X".format(buffer[it].toInt() and 255) }
-                            val nickname = buffer.copyOfRange(16, 144).takeWhile { it != 0.toByte() }
-                                .toByteArray().toString(Charsets.UTF_8).ifBlank { "PS3" }
-                            detail = "تم اكتشاف $nickname\nIP: ${response.address.hostAddress}\nMAC: $mac\nحزمة RESP صحيحة."
-                            found = true
-                        } else {
-                            detail = "وصل رد UDP لكنه ليس حزمة RESP المتوقعة."
+                        for (iface in Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                            if (!iface.isUp || iface.isLoopback) continue
+                            for (entry in iface.interfaceAddresses) {
+                                if (entry.address is Inet4Address) {
+                                    val broadcast = entry.broadcast
+                                    if (broadcast != null && !destinations.contains(broadcast)) destinations.add(broadcast)
+                                }
+                            }
                         }
-                    } catch (_: SocketTimeoutException) {
-                        detail = "لم يصل رد PS3. تأكد من نفس الشبكة وعدم تفعيل عزل الأجهزة في الراوتر."
+                    } catch (_: Exception) { }
+                }
+                val srch = byteArrayOf(0x53, 0x52, 0x43, 0x48)
+                for (destination in destinations) {
+                    if (found) break
+                    DatagramSocket(null).use { socket ->
+                        socket.reuseAddress = true
+                        socket.broadcast = true
+                        socket.soTimeout = 1800
+                        socket.bind(InetSocketAddress(0))
+                        socket.send(DatagramPacket(srch, srch.size, destination, 9293))
+                        val buffer = ByteArray(256)
+                        val response = DatagramPacket(buffer, buffer.size)
+                        try {
+                            socket.receive(response)
+                            if (response.length >= 156 && buffer[0] == 0x52.toByte() &&
+                                buffer[1] == 0x45.toByte() && buffer[2] == 0x53.toByte() && buffer[3] == 0x50.toByte()) {
+                                val mac = (10..15).joinToString(":") { "%02X".format(buffer[it].toInt() and 255) }
+                                val nickname = String(buffer, 16, 128, Charsets.US_ASCII).trimEnd('\u0000').ifBlank { "PS3" }
+                                detail = "تم العثور على $nickname\nIP: \${response.address.hostAddress}\nMAC: $mac\nرد PREMO صحيح."
+                                found = true
+                            } else detail = "وصل رد UDP من \${response.address.hostAddress} لكنه ليس رد PREMO معروفاً."
+                        } catch (_: SocketTimeoutException) {
+                            detail = "لم يصل رد على \${destination.hostAddress}."
+                        }
                     }
                 }
+                if (!found && targetIp == null) detail += "\nجرّب إدخال IP يدوياً، وتأكد من تعطيل عزل الأجهزة في الراوتر."
             } catch (e: Exception) {
-                detail = "فشل الاكتشاف: ${e.message ?: "خطأ شبكة"}"
+                detail = "فشل البحث: \${e.javaClass.simpleName}: \${e.message ?: "خطأ شبكة"}"
             } finally {
                 if (lock.isHeld) lock.release()
             }
             runOnUiThread {
                 status.text = detail
-                if (found) videoState.text = "تم اكتشاف PS3 — جلسة الفيديو لم تبدأ بعد"
+                if (found) {
+                    ipInput.setText(detail.substringAfter("IP: ").substringBefore("\n"))
+                    videoState.text = "تم اكتشاف PS3 — لم تبدأ جلسة الفيديو بعد"
+                }
             }
         }
     }
