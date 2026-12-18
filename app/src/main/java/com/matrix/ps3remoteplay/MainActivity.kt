@@ -6,6 +6,9 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.content.Context
 import android.net.wifi.WifiManager
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
@@ -237,15 +240,28 @@ class MainActivity : Activity() {
             status.text = "عنوان IP غير صحيح. اكتب IPv4 مثل 192.168.1.20"
             return
         }
-        status.text = if (targetIp == null) "جارٍ اكتشاف أجهزة PS3 على شبكة Wi-Fi الحالية..." else "جارٍ فحص العنوان $targetIp..."
+        status.text = if (targetIp == null) "جارٍ اكتشاف PS3 عبر Wi-Fi..." else "جارٍ فحص $targetIp عبر Wi-Fi..."
         worker.execute {
             val results = LinkedHashMap<String, String>()
-            var diagnostic = ""
+            val diagnostics = ArrayList<String>()
+            var sent = 0
+            var received = 0
+            var invalid = 0
+            var wifiIp = "غير معروف"
+            var wifiNetwork: Network? = null
             try {
-                val socket = DatagramSocket()
-                socket.broadcast = true
-                socket.soTimeout = 350
-                val srch = byteArrayOf(0x53, 0x52, 0x43, 0x48)
+                val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                wifiNetwork = cm.allNetworks.firstOrNull { network ->
+                    cm.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+                }
+                val lp = wifiNetwork?.let { cm.getLinkProperties(it) }
+                wifiIp = lp?.linkAddresses?.firstOrNull { it.address is Inet4Address }?.address?.hostAddress ?: "غير معروف"
+                if (wifiNetwork == null) {
+                    diagnostics.add("أندرويد لم يعثر على شبكة Wi-Fi متصلة؛ افحص اتصال الهاتف بالراوتر.")
+                } else {
+                    diagnostics.add("واجهة Wi-Fi: $wifiIp")
+                }
+
                 val targets = LinkedHashSet<InetAddress>()
                 if (targetIp != null) {
                     targets.add(InetAddress.getByName(targetIp))
@@ -254,123 +270,89 @@ class MainActivity : Activity() {
                     for (iface in Collections.list(NetworkInterface.getNetworkInterfaces())) {
                         if (!iface.isUp || iface.isLoopback) continue
                         for (entry in iface.interfaceAddresses) {
-                            if (entry.address is Inet4Address) entry.broadcast?.let { targets.add(it) }
+                            val addr = entry.address
+                            if (addr !is Inet4Address || addr.isLoopbackAddress || addr.isLinkLocalAddress) continue
+                            val prefix = entry.networkPrefixLength.toInt()
+                            if (prefix !in 1..30) continue
+                            entry.broadcast?.let { targets.add(it) }
                         }
                     }
                 }
-                for (destination in targets) {
-                    socket.send(DatagramPacket(srch, srch.size, destination, 9293))
-                }
-                val deadline = System.currentTimeMillis() + 3500
-                while (System.currentTimeMillis() < deadline) {
-                    val buffer = ByteArray(256)
-                    val packet = DatagramPacket(buffer, buffer.size)
-                    try {
-                        socket.receive(packet)
-                        if (packet.length >= 156 && String(buffer, 0, 4, Charsets.US_ASCII) == "RESP") {
-                            val ip = packet.address.hostAddress ?: continue
-                            val mac = buffer.copyOfRange(10, 16).joinToString(":") { "%02X".format(it.toInt() and 255) }
-                            val nickname = String(buffer, 16, 128, Charsets.US_ASCII).trimEnd('\u0000').ifBlank { "PS3" }
-                            results[ip] = "$nickname | MAC: $mac | اكتشاف PREMO"
+
+                val socket = DatagramSocket(null)
+                try {
+                    socket.reuseAddress = true
+                    socket.bind(InetSocketAddress(0))
+                    socket.broadcast = true
+                    socket.soTimeout = 300
+                    // Force discovery traffic through the Wi-Fi network, not mobile data/VPN.
+                    wifiNetwork?.bindSocket(socket)
+                    val request = byteArrayOf(0x53, 0x52, 0x43, 0x48)
+                    for (destination in targets) {
+                        try {
+                            socket.send(DatagramPacket(request, request.size, destination, 9293))
+                            sent++
+                        } catch (e: Exception) {
+                            diagnostics.add("تعذر الإرسال إلى ${destination.hostAddress}: ${e.message}")
                         }
-                    } catch (_: SocketTimeoutException) { }
+                    }
+
+                    val deadline = System.currentTimeMillis() + 4500
+                    while (System.currentTimeMillis() < deadline) {
+                        val buffer = ByteArray(512)
+                        val packet = DatagramPacket(buffer, buffer.size)
+                        try {
+                            socket.receive(packet)
+                            received++
+                            val magic = if (packet.length >= 4) String(packet.data, packet.offset, 4, Charsets.US_ASCII) else "قصير"
+                            if (packet.length >= 156 && magic == "RESP") {
+                                val ip = packet.address.hostAddress ?: continue
+                                val mac = packet.data.copyOfRange(10, 16).joinToString(":") { "%02X".format(it.toInt() and 255) }
+                                val nickname = String(packet.data, 16, 128, Charsets.US_ASCII).trimEnd('\u0000').ifBlank { "PS3" }
+                                results[ip] = "$nickname | MAC: $mac | رد PREMO صحيح"
+                            } else {
+                                invalid++
+                                if (diagnostics.size < 8) diagnostics.add("وصل UDP من ${packet.address.hostAddress}: طول ${packet.length}، الترويسة $magic")
+                            }
+                        } catch (_: SocketTimeoutException) {
+                            // Continue listening until the overall deadline.
+                        }
+                    }
+                } finally {
+                    socket.close()
                 }
-                socket.close()
 
                 if (targetIp != null && results.isEmpty()) {
                     val tcp = try {
-                        Socket().use { it.connect(InetSocketAddress(targetIp, 9293), 1800) }
+                        Socket().use { s ->
+                            wifiNetwork?.bindSocket(s)
+                            s.connect(InetSocketAddress(targetIp, 9293), 1800)
+                        }
                         true
                     } catch (_: Exception) { false }
-                    if (tcp) results[targetIp] = "خدمة TCP 9293 مفتوحة — لم يصل رد PREMO UDP"
+                    if (tcp) results[targetIp] = "TCP 9293 مفتوح؛ هذا ليس إثباتاً لهوية PS3."
                 }
 
-                if (targetIp == null && results.isEmpty()) {
-                    // Build subnet candidates from active IPv4 interfaces first. DHCP is a fallback
-                    // because some Android 15 builds report an empty/deprecated dhcpInfo value.
-                    val subnets = LinkedHashMap<String, Pair<Long, Long>>()
-                    try {
-                        for (iface in Collections.list(NetworkInterface.getNetworkInterfaces())) {
-                            if (!iface.isUp || iface.isLoopback) continue
-                            val name = iface.name.lowercase()
-                            if (!name.startsWith("wlan") && !name.startsWith("wifi")) continue
-                            for (entry in iface.interfaceAddresses) {
-                                val addr = entry.address
-                                if (addr !is Inet4Address || addr.isLoopbackAddress || addr.isLinkLocalAddress) continue
-                                val prefix = entry.networkPrefixLength.toInt().coerceIn(1, 30)
-                                val ipBytes = addr.address
-                                val ipValue = ((ipBytes[0].toLong() and 255) shl 24) or
-                                    ((ipBytes[1].toLong() and 255) shl 16) or
-                                    ((ipBytes[2].toLong() and 255) shl 8) or
-                                    (ipBytes[3].toLong() and 255)
-                                val hostMask = (1L shl (32 - prefix)) - 1L
-                                val base = ipValue and hostMask.inv() and 0xffffffffL
-                                val count = hostMask + 1L
-                                subnets["$base/$prefix"] = Pair(base, count)
-                            }
-                        }
-                    } catch (_: Exception) { }
-                    if (subnets.isEmpty()) {
-                        val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-                        @Suppress("DEPRECATION")
-                        val dhcp = wifi.dhcpInfo
-                        val local = dhcp.ipAddress
-                        val mask = dhcp.netmask
-                        if (local != 0 && mask != 0) {
-                            val localUnsigned = local.toLong() and 0xffffffffL
-                            val maskUnsigned = mask.toLong() and 0xffffffffL
-                            val base = localUnsigned and maskUnsigned
-                            val hostMask = maskUnsigned.inv() and 0xffffffffL
-                            subnets["dhcp"] = Pair(base, hostMask + 1L)
-                        }
-                    }
-
-                    val candidates = LinkedHashSet<String>()
-                    for ((_, subnet) in subnets) {
-                        val (base, count) = subnet
-                        // Keep scans bounded to at most 256 addresses per Wi-Fi subnet.
-                        if (count in 4L..256L) {
-                            for (offset in 1L until (count - 1L)) {
-                                candidates.add(longToIp(base + offset))
-                            }
-                        } else if (count > 256L) {
-                            diagnostic = "شبكة Wi-Fi أوسع من 256 عنواناً؛ تم إيقاف المسح الشامل لحماية سرعة الشبكة. أدخل IP جهاز PS3 أو استخدم عنوان الراوتر لتحديد النطاق."
-                        }
-                    }
-
-                    if (candidates.isNotEmpty()) {
-                        val pool = Executors.newFixedThreadPool(32)
-                        try {
-                            val tasks = candidates.map { candidate ->
-                                pool.submit<String?> {
-                                    try {
-                                        Socket().use { it.connect(InetSocketAddress(candidate, 9293), 550) }
-                                        candidate
-                                    } catch (_: Exception) { null }
-                                }
-                            }
-                            tasks.forEach { task ->
-                                task.get()?.let { results[it] = "منفذ TCP 9293 مفتوح — جهاز محتمل، وليس تأكيد PS3" }
-                            }
-                        } finally {
-                            pool.shutdownNow()
-                        }
-                    } else if (diagnostic.isBlank()) {
-                        diagnostic = "لم أستطع استخراج نطاق IPv4 من واجهة Wi-Fi. تأكد من اتصال الهاتف بالواي فاي ثم أعد المحاولة."
-                    }
+                if (targetIp == null && results.isEmpty() && received == 0) {
+                    diagnostics.add("لم يصل أي رد UDP بعد إرسال $sent طلباً. هذا يرجّح أن PS3 لا يرد على الاكتشاف من الشبكة الحالية أو أن بث UDP محجوب.")
+                } else if (received > 0 && results.isEmpty()) {
+                    diagnostics.add("وصلت $received حزمة UDP لكن لم تطابق RESP المتوقعة؛ راجع أطوال الحزم والترويسات أعلاه.")
                 }
             } catch (e: Exception) {
-                diagnostic = "تعذّر الاكتشاف: ${e.javaClass.simpleName}: ${e.message ?: "خطأ شبكة"}"
+                diagnostics.add("خطأ شبكة: ${e.javaClass.simpleName}: ${e.message ?: "غير معروف"}")
             }
             runOnUiThread {
                 if (results.isEmpty()) {
-                    status.text = diagnostic.ifBlank { "لم يتم العثور على PS3. تأكد أن الجهازين على نفس شبكة Wi-Fi وأن عزل الأجهزة متوقف." }
+                    status.text = "لم يتم تأكيد PS3.\n" +
+                        "Wi-Fi: $wifiIp | طلبات مرسلة: $sent | حزم مستلمة: $received | ردود غير مطابقة: $invalid\n" +
+                        diagnostics.joinToString("\n")
                 } else {
                     val firstIp = results.keys.first()
                     ipInput.setText(firstIp)
                     videoState.text = "تم العثور على ${results.size} عنوان/خدمة — لم يبدأ بث الفيديو"
-                    status.text = "نتائج البحث على الشبكة الحالية:\n" + results.entries.joinToString("\n") { (ip, info) -> "$ip — $info" } +
-                        "\n\nملاحظة: رد PREMO يؤكد اكتشاف PS3؛ فتح TCP وحده لا يثبت أنه PS3."
+                    status.text = "نتائج الاكتشاف:\n" +
+                        results.entries.joinToString("\n") { (ip, info) -> "$ip — $info" } +
+                        "\n\nWi-Fi: $wifiIp | UDP مرسل: $sent | مستلم: $received"
                 }
             }
         }
