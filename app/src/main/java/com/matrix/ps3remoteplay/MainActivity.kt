@@ -262,6 +262,8 @@ class MainActivity : Activity() {
                 if (targetIp != null) {
                     targets.add(InetAddress.getByName(targetIp))
                 } else {
+                    // First try limited and directed broadcasts, then unicast SRCH probes.
+                    // Unicast probes help on routers/APs that suppress broadcast replies.
                     targets.add(InetAddress.getByName("255.255.255.255"))
                     for (iface in Collections.list(NetworkInterface.getNetworkInterfaces())) {
                         if (!iface.isUp || iface.isLoopback) continue
@@ -271,6 +273,36 @@ class MainActivity : Activity() {
                             val prefix = entry.networkPrefixLength.toInt()
                             if (prefix !in 1..30) continue
                             entry.broadcast?.let { targets.add(it) }
+
+                            // Only probe small local IPv4 networks (/24 through /30).
+                            // Avoid sweeping large office/public subnets.
+                            if (prefix in 24..30) {
+                                val raw = addr.address
+                                val ipNumber = ((raw[0].toLong() and 255) shl 24) or
+                                    ((raw[1].toLong() and 255) shl 16) or
+                                    ((raw[2].toLong() and 255) shl 8) or
+                                    (raw[3].toLong() and 255)
+                                val hostBits = 32 - prefix
+                                val hostMask = (1L shl hostBits) - 1L
+                                val networkBase = ipNumber and hostMask.inv()
+                                val firstHost = networkBase + 1L
+                                val lastHost = (networkBase or hostMask) - 1L
+                                var candidate = firstHost
+                                while (candidate <= lastHost && targets.size < 520) {
+                                    if (candidate != ipNumber) {
+                                        val bytes = byteArrayOf(
+                                            (candidate shr 24).toByte(),
+                                            (candidate shr 16).toByte(),
+                                            (candidate shr 8).toByte(),
+                                            candidate.toByte()
+                                        )
+                                        targets.add(InetAddress.getByAddress(bytes))
+                                    }
+                                    candidate++
+                                }
+                            } else {
+                                diagnostics.add("الشبكة /$prefix كبيرة؛ تم تجاوز فحص العناوين الفردية لتجنب مسح واسع.")
+                            }
                         }
                     }
                 }
