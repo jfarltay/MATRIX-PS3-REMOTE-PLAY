@@ -106,27 +106,23 @@ class MainActivity : Activity() {
         status = text("الحالة: بانتظار عنوان IP", 13f, Color.rgb(255, 194, 90), true)
         networkCard.addView(status)
         networkCard.addView(space(12))
-        networkCard.addView(text("الطريقة الثانية: رمز تسجيل Remote Play", 16f, cyan, true))
-        networkCard.addView(instructionCard("2", "🔢 شلون أطلع رمز التسجيل؟", "على PS3 افتح Settings ← Remote Play Settings ← Register Device. تظهر شاشة زرقاء فيها رمز من 8 أرقام ووقت متبقٍ.", "أدخل الرمز الظاهر على جهازك أنت؛ لا تستخدم رمزاً قديماً."))
-        networkCard.addView(text("أدخل الرمز المؤقت الظاهر على PS3 لفحص الصيغة محلياً فقط. التطبيق لا يرسل الرمز إلى الجهاز حالياً، ولا يبدأ الاقتران؛ لا تشارك الرمز مع أي شخص.", 12f, muted))
-        pinInput = EditText(this).apply {
-            hint = "رمز التسجيل - 8 أرقام"
-            setSingleLine(true)
-            setTextColor(white)
-            setHintTextColor(muted)
-            textSize = 18f
-            inputType = android.text.InputType.TYPE_CLASS_NUMBER
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-        }
-        networkCard.addView(pinInput, matchWrap())
-        val register = Button(this).apply {
-            text = "فحص صيغة الرمز فقط"
-            setOnClickListener { validateRegistrationCode() }
-        }
-        networkCard.addView(register, matchWrap())
-        pairingStatus = text("حالة التسجيل: لم يبدأ", 12f, muted)
+        val lockedStep = card()
+        lockedStep.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(text("🔒", 25f, Color.rgb(255, 194, 90), true))
+            addView(text("الخطوة الثانية: تفعيل الربط", 17f, white, true).apply {
+                setPadding(dp(9), 0, 0, 0)
+            })
+            addView(text("مقفلة", 11f, Color.rgb(255, 194, 90), true).apply {
+                setPadding(dp(8), 0, 0, 0)
+            })
+        })
+        lockedStep.addView(text("🔒 يتطلب طريقة جديدة لتشغيل ربط الهاتف على PS3 باستخدام رمز من 8 أرقام.", 14f, cyan, true))
+        lockedStep.addView(text("لن نفعّل زر التسجيل قبل إكمال طريقة الاقتران والتحقق منها على جهاز PS3 حقيقي. الرمز وحده لا يكفي حالياً، ولا يتم إرسال أي رمز أو ادعاء نجاح الربط.", 12f, muted))
+        networkCard.addView(lockedStep)
+        pairingStatus = text("حالة الربط: مقفل مؤقتاً — بانتظار إكمال طريقة التسجيل", 12f, muted)
         networkCard.addView(pairingStatus)
-        networkCard.addView(text("ملاحظة: لا تتصل بنقطة وصول أو تغيّر إعدادات الشبكة اعتماداً على هذه الشاشة. الاقتران الفعلي غير منفذ بعد.", 11f, muted))
         page.addView(networkCard)
 
         page.addView(space(14))
@@ -177,11 +173,11 @@ class MainActivity : Activity() {
         val features = card()
         listOf(
             "✓ إدخال IP وفحص الشبكة المحلية",
-            "✓ فحص محلي لصيغة الرمز (8 أرقام) دون إرساله",
+            "🔒 الخطوة الثانية: تفعيل الربط برمز 8 أرقام — مقفلة حتى اكتمال طريقة التسجيل",
             "✓ التحقق من أن الجهازين على نفس الشبكة الفرعية",
             "✓ لوحة قياس FPS والدقة والتأخير (تنتظر بيانات البث)",
             "✓ خيارات جودة وFPS مستهدفة",
-            "… إرسال طلب التسجيل المشفّر: متوقف — قيمة سياق IV ذات 8 بايت غير محسومة",
+            "… تسجيل PREMO: غير متاح حالياً — قيمة سياق التشفير المطلوبة غير محسومة",
             "… استقبال الفيديو والصوت والتحكم والتسجيل: غير مفعّل بعد"
         ).forEach { features.addView(text(it, 12f, if (it.startsWith("✓")) cyan else muted)) }
         page.addView(features)
