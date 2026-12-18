@@ -118,10 +118,26 @@ class MainActivity : Activity() {
                 setPadding(dp(8), 0, 0, 0)
             })
         })
-        lockedStep.addView(text("🔒 يتطلب طريقة جديدة لتشغيل ربط الهاتف على PS3 باستخدام رمز من 8 أرقام.", 14f, cyan, true))
-        lockedStep.addView(text("لن نفعّل زر التسجيل قبل إكمال طريقة الاقتران والتحقق منها على جهاز PS3 حقيقي. الرمز وحده لا يكفي حالياً، ولا يتم إرسال أي رمز أو ادعاء نجاح الربط.", 12f, muted))
+        lockedStep.addView(text("أدخل رمز Mobile Phone الظاهر حالياً على شاشة PS3. كل محاولة تسجيل جديدة تقبل الرمز الجديد؛ لا يوجد رمز ثابت محفوظ داخل التطبيق.", 14f, cyan, true))
+        lockedStep.addView(text("تنبيه: فحص المصدر الحالي يؤكد أن تشفير طلب /sce/premo/regist ما زال ينقصه سياق IV موثّق. لذلك لن نرسل طلباً تخمينياً أو نعرض نجاح اقتران غير حقيقي.", 12f, muted))
+        pinInput = EditText(this).apply {
+            hint = "رمز PS3 — 8 أرقام"
+            setSingleLine(true)
+            setTextColor(white)
+            setHintTextColor(muted)
+            textSize = 18f
+            gravity = Gravity.CENTER
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            filters = arrayOf(android.text.InputFilter.LengthFilter(8))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        lockedStep.addView(pinInput, matchWrap())
+        lockedStep.addView(Button(this).apply {
+            text = "التحقق من صيغة رمز PS3"
+            setOnClickListener { validateRegistrationCode() }
+        }, matchWrap())
         networkCard.addView(lockedStep)
-        pairingStatus = text("حالة الربط: مقفل مؤقتاً — بانتظار إكمال طريقة التسجيل", 12f, muted)
+        pairingStatus = text("حالة الربط: لم يبدأ التسجيل — أدخل الرمز الحالي للتحقق من صيغته", 12f, muted)
         networkCard.addView(pairingStatus)
         page.addView(networkCard)
 
